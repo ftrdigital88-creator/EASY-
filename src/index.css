@@ -1,0 +1,43 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    @apply bg-[#f3f4f6] text-[#171a1f] dark:bg-[#111315] dark:text-[#eef0f2] transition-colors duration-200;
+  }
+
+  button:focus-visible {
+    @apply outline-2 outline-offset-2 outline-[#d9480f] dark:outline-[#f0652f];
+  }
+}
+
+/* Subtle custom scrollbar for the history tape */
+.tape-scroll::-webkit-scrollbar {
+  width: 6px;
+}
+.tape-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.tape-scroll::-webkit-scrollbar-thumb {
+  @apply bg-[#d4d8de] dark:bg-[#2f343a] rounded-full;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
