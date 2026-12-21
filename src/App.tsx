@@ -3,6 +3,7 @@ import { Check, Copy, History, Moon, Sun } from 'lucide-react';
 import { CalculatorKeypad } from './components/CalculatorKeypad';
 import { EmiCalculator } from './components/EmiCalculator';
 import { HistoryTape } from './components/HistoryTape';
+import { LoanCalculator } from './components/LoanCalculator';
 import {
   applyPercent,
   evaluateTokens,
@@ -15,7 +16,7 @@ import {
   type Operator,
 } from './lib/calculator';
 
-type CalculatorMode = 'standard' | 'emi';
+type CalculatorMode = 'standard' | 'emi' | 'loan';
 
 const HISTORY_STORAGE_KEY = 'calculator-history-v1';
 const THEME_STORAGE_KEY = 'calculator-theme-v1';
@@ -48,7 +49,7 @@ function loadInitialDark(): boolean {
 function loadInitialMode(): CalculatorMode {
   try {
     const saved = localStorage.getItem(MODE_STORAGE_KEY);
-    if (saved === 'emi') return 'emi';
+    if (saved === 'emi' || saved === 'loan') return saved;
   } catch {
     // ignore storage errors
   }
@@ -321,10 +322,10 @@ export default function App() {
     [],
   );
 
-  const handleUseEmiInCalculator = useCallback((value: number) => {
+  const handleUseValueInCalculator = useCallback((value: number, label: string) => {
     const raw = numberToRawString(value);
     setTokens([raw]);
-    setLastExpression('EMI');
+    setLastExpression(label);
     setJustEvaluated(true);
     setErrorMessage(null);
     setMode('standard');
@@ -474,7 +475,7 @@ export default function App() {
     mode,
   ]);
 
-  const containerWidthClass = mode === 'emi' ? 'max-w-[920px]' : 'max-w-[840px]';
+  const containerWidthClass = mode === 'standard' ? 'max-w-[840px]' : 'max-w-[960px]';
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -546,12 +547,30 @@ export default function App() {
             >
               EMI
             </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'loan'}
+              onClick={() => setMode('loan')}
+              className={`px-4 py-1.5 text-[13px] font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                mode === 'loan'
+                  ? 'bg-white text-[#171a1f] dark:bg-[#111315] dark:text-[#eef0f2] shadow-xs'
+                  : 'text-[#5f6672] hover:text-[#171a1f] dark:text-[#9aa2ac] dark:hover:text-[#eef0f2]'
+              }`}
+            >
+              Loan
+            </button>
           </div>
         </div>
 
         {mode === 'emi' ? (
           <EmiCalculator
-            onUseInCalculator={handleUseEmiInCalculator}
+            onUseInCalculator={(value) => handleUseValueInCalculator(value, 'EMI')}
+            onSaveToHistory={handleSaveEmiToHistory}
+          />
+        ) : mode === 'loan' ? (
+          <LoanCalculator
+            onUseInCalculator={(value) => handleUseValueInCalculator(value, 'Loan Payment')}
             onSaveToHistory={handleSaveEmiToHistory}
           />
         ) : (
