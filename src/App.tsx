@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Copy, History, Moon, Sun } from 'lucide-react';
 import { CalculatorKeypad } from './components/CalculatorKeypad';
+import { EmiCalculator } from './components/EmiCalculator';
 import { HistoryTape } from './components/HistoryTape';
 import {
   applyPercent,
@@ -9,12 +10,16 @@ import {
   formatNumericString,
   hasPendingOperation,
   isOperator,
+  numberToRawString,
   type HistoryEntry,
   type Operator,
 } from './lib/calculator';
 
+type CalculatorMode = 'standard' | 'emi';
+
 const HISTORY_STORAGE_KEY = 'calculator-history-v1';
 const THEME_STORAGE_KEY = 'calculator-theme-v1';
+const MODE_STORAGE_KEY = 'calculator-mode-v1';
 const MAX_HISTORY_ITEMS = 50;
 const MAX_OPERAND_LENGTH = 15;
 
@@ -40,14 +45,25 @@ function loadInitialDark(): boolean {
   return false;
 }
 
+function loadInitialMode(): CalculatorMode {
+  try {
+    const saved = localStorage.getItem(MODE_STORAGE_KEY);
+    if (saved === 'emi') return 'emi';
+  } catch {
+    // ignore storage errors
+  }
+  return 'standard';
+}
+
 export default function App() {
+  const [mode, setMode] = useState<CalculatorMode>(loadInitialMode);
   const [tokens, setTokens] = useState<string[]>([]);
   const [justEvaluated, setJustEvaluated] = useState(false);
   const [lastExpression, setLastExpression] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [history, setHistory] = useState<HistoryEntry[]>(loadInitialHistory);
   const [isDark, setIsDark] = useState<boolean>(loadInitialDark);
-  const [mobileHistoryOpen, setMobileHistoryOpen] = useState(false);
+  const [historyDrawerOpen, setHistoryDrawerOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [pressedKey, setPressedKey] = useState<string | null>(null);
 
@@ -77,6 +93,15 @@ export default function App() {
       // ignore storage errors
     }
   }, [history]);
+
+  // Persist active mode
+  useEffect(() => {
+    try {
+      localStorage.setItem(MODE_STORAGE_KEY, mode);
+    } catch {
+      // ignore storage errors
+    }
+  }, [mode]);
 
   // Cleanup timers
   useEffect(() => {
@@ -278,7 +303,31 @@ export default function App() {
     setLastExpression(`${entry.expression} =`);
     setJustEvaluated(true);
     setErrorMessage(null);
-    setMobileHistoryOpen(false);
+    setHistoryDrawerOpen(false);
+    setMode('standard');
+  }, []);
+
+  const handleSaveEmiToHistory = useCallback(
+    (expression: string, formattedResult: string, rawResult: string) => {
+      const entry: HistoryEntry = {
+        id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+        expression,
+        result: formattedResult,
+        rawResult,
+        timestamp: Date.now(),
+      };
+      setHistory((prev) => [entry, ...prev].slice(0, MAX_HISTORY_ITEMS));
+    },
+    [],
+  );
+
+  const handleUseEmiInCalculator = useCallback((value: number) => {
+    const raw = numberToRawString(value);
+    setTokens([raw]);
+    setLastExpression('EMI');
+    setJustEvaluated(true);
+    setErrorMessage(null);
+    setMode('standard');
   }, []);
 
   const handleDeleteHistory = useCallback((id: string) => {
@@ -341,10 +390,22 @@ export default function App() {
     return 'text-[21px] sm:text-[24px] tracking-[-0.01em]';
   }, [errorMessage, mainDisplay.length]);
 
-  // Global keyboard shortcuts
+  // Global keyboard shortcuts (standard mode only, ignore form inputs)
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (mode !== 'standard') return;
       if (event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+
+      const target = event.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
         return;
       }
 
@@ -410,12 +471,15 @@ export default function App() {
     handleEquals,
     handleOperator,
     handlePercent,
+    mode,
   ]);
+
+  const containerWidthClass = mode === 'emi' ? 'max-w-[920px]' : 'max-w-[840px]';
 
   return (
     <div className="min-h-screen flex flex-col">
       {/* Minimal Header */}
-      <header className="w-full max-w-[840px] mx-auto px-5 sm:px-8 pt-6 pb-4 flex items-center justify-between gap-4">
+      <header className={`w-full ${containerWidthClass} mx-auto px-5 sm:px-8 pt-6 pb-4 flex items-center justify-between gap-4 transition-[max-width] duration-200`}>
         <h1 className="text-[17px] font-semibold tracking-[-0.015em] text-[#171a1f] dark:text-[#eef0f2] whitespace-nowrap shrink-0">
           Calculator
         </h1>
@@ -423,8 +487,8 @@ export default function App() {
         <div className="flex items-center gap-1.5 shrink-0">
           <button
             type="button"
-            onClick={() => setMobileHistoryOpen(true)}
-            className="lg:hidden inline-flex items-center gap-1.5 h-10 px-3 rounded-lg text-[13px] font-medium text-[#495057] hover:text-[#171a1f] hover:bg-[#e7eaee] dark:text-[#aeb6c0] dark:hover:text-[#eef0f2] dark:hover:bg-[#1f2328] transition-colors cursor-pointer whitespace-nowrap shrink-0"
+            onClick={() => setHistoryDrawerOpen(true)}
+            className={`${mode === 'standard' ? 'inline-flex lg:hidden' : 'inline-flex'} items-center gap-1.5 h-10 px-3 rounded-lg text-[13px] font-medium text-[#495057] hover:text-[#171a1f] hover:bg-[#e7eaee] dark:text-[#aeb6c0] dark:hover:text-[#eef0f2] dark:hover:bg-[#1f2328] transition-colors cursor-pointer whitespace-nowrap shrink-0`}
             aria-label="Open calculation history"
           >
             <History className="w-4 h-4" strokeWidth={1.85} />
@@ -448,7 +512,49 @@ export default function App() {
       </header>
 
       {/* Main Workspace */}
-      <main className="flex-1 w-full max-w-[840px] mx-auto px-5 sm:px-8 pb-8 pt-2 sm:pt-4 flex flex-col justify-center">
+      <main className={`flex-1 w-full ${containerWidthClass} mx-auto px-5 sm:px-8 pb-10 pt-1 flex flex-col ${mode === 'standard' ? 'justify-center' : 'justify-start'}`}>
+        {/* Mode Switcher */}
+        <div className="mb-5 sm:mb-6 flex justify-center lg:justify-start">
+          <div
+            className="inline-flex items-center p-1 rounded-xl bg-[#e7eaee] dark:bg-[#1b1f25]"
+            role="tablist"
+            aria-label="Calculator mode"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'standard'}
+              onClick={() => setMode('standard')}
+              className={`px-4 py-1.5 text-[13px] font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                mode === 'standard'
+                  ? 'bg-white text-[#171a1f] dark:bg-[#111315] dark:text-[#eef0f2] shadow-xs'
+                  : 'text-[#5f6672] hover:text-[#171a1f] dark:text-[#9aa2ac] dark:hover:text-[#eef0f2]'
+              }`}
+            >
+              Standard
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'emi'}
+              onClick={() => setMode('emi')}
+              className={`px-4 py-1.5 text-[13px] font-medium rounded-lg transition-all cursor-pointer whitespace-nowrap shrink-0 ${
+                mode === 'emi'
+                  ? 'bg-white text-[#171a1f] dark:bg-[#111315] dark:text-[#eef0f2] shadow-xs'
+                  : 'text-[#5f6672] hover:text-[#171a1f] dark:text-[#9aa2ac] dark:hover:text-[#eef0f2]'
+              }`}
+            >
+              EMI
+            </button>
+          </div>
+        </div>
+
+        {mode === 'emi' ? (
+          <EmiCalculator
+            onUseInCalculator={handleUseEmiInCalculator}
+            onSaveToHistory={handleSaveEmiToHistory}
+          />
+        ) : (
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(360px,420px)_1fr] gap-8 lg:gap-10 items-stretch">
           {/* Calculator Instrument */}
           <section
@@ -549,12 +655,13 @@ export default function App() {
             </div>
           </aside>
         </div>
+        )}
       </main>
 
-      {/* Mobile History Drawer */}
-      {mobileHistoryOpen && (
+      {/* History Drawer (mobile in standard mode, all sizes in EMI mode) */}
+      {historyDrawerOpen && (
         <div
-          className="fixed inset-0 z-50 lg:hidden flex flex-col justify-end"
+          className={`fixed inset-0 z-50 ${mode === 'standard' ? 'lg:hidden' : ''} flex flex-col justify-end lg:flex-row lg:justify-end`}
           role="dialog"
           aria-modal="true"
           aria-label="Calculation history"
@@ -562,18 +669,18 @@ export default function App() {
           <button
             type="button"
             className="absolute inset-0 bg-black/35 backdrop-blur-[2px] cursor-pointer"
-            onClick={() => setMobileHistoryOpen(false)}
+            onClick={() => setHistoryDrawerOpen(false)}
             aria-label="Close history backdrop"
           />
-          <div className="relative bg-white dark:bg-[#171a1e] rounded-t-2xl border-t border-[#e2e5ea] dark:border-[#262a30] px-5 pt-3 pb-6 h-[68vh] flex flex-col">
-            <div className="w-9 h-1 rounded-full bg-[#d4d8de] dark:bg-[#343941] mx-auto mb-3 shrink-0" />
+          <div className="relative bg-white dark:bg-[#171a1e] rounded-t-2xl lg:rounded-t-none lg:rounded-l-2xl border-t lg:border-t-0 lg:border-l border-[#e2e5ea] dark:border-[#262a30] px-5 pt-3 lg:pt-6 pb-6 h-[68vh] lg:h-full lg:w-[360px] flex flex-col">
+            <div className="w-9 h-1 rounded-full bg-[#d4d8de] dark:bg-[#343941] mx-auto mb-3 shrink-0 lg:hidden" />
             <HistoryTape
               entries={history}
               onRecall={handleRecallHistory}
               onDelete={handleDeleteHistory}
               onClearAll={handleClearHistory}
               showCloseButton
-              onClose={() => setMobileHistoryOpen(false)}
+              onClose={() => setHistoryDrawerOpen(false)}
             />
           </div>
         </div>
